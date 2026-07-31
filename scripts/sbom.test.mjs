@@ -38,7 +38,7 @@ function packageNamed(doc, name) {
   return doc.packages.find((entry) => entry.name === name);
 }
 
-test("Lite final-stage apt packages are represented in the emitted SPDX", () => {
+test("Lite final-image apt packages are represented in the emitted SPDX", () => {
   const doc = emitSbom();
   for (const name of ["ffmpeg", "x11vnc", "pulseaudio", "postgresql-client"]) {
     const pkg = packageNamed(doc, name);
@@ -50,11 +50,20 @@ test("Lite final-stage apt packages are represented in the emitted SPDX", () => 
   }
 });
 
-test("a newly declared Lite final-stage apt package is automatically inventoried", () => {
+test("a newly declared inherited Lite apt package is automatically inventoried", () => {
   const marker = "supervisor postgresql-client";
   const original = readFileSync(LITE, "utf8");
   const edited = original.replace(marker, `${marker} review-apt-probe`);
   assert.notEqual(edited, original, "fixture setup did not alter Dockerfile.lite");
   const doc = emitSbom(edited);
   assert(packageNamed(doc, "review-apt-probe"));
+});
+
+test("an apt package used only by a build stage is excluded from the final-image inventory", () => {
+  const marker = "build-essential ca-certificates curl";
+  const original = readFileSync(LITE, "utf8");
+  const edited = original.replace(marker, `${marker} review-build-only-probe`);
+  assert.notEqual(edited, original, "fixture setup did not alter Dockerfile.lite");
+  const doc = emitSbom(edited);
+  assert.equal(packageNamed(doc, "review-build-only-probe"), undefined);
 });

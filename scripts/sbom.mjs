@@ -14,7 +14,8 @@
  *                   no licence field, so pip packages ship licenceDeclared=NOASSERTION
  *                   (Python licence resolution via pip-licenses is owed per ADR-0009);
  *                   the INVENTORY is still complete and CI-runnable with no install.
- *   3. Lite apt   — every package name installed in Dockerfile.lite's final stage.
+ *   3. Lite apt   — every package name installed in Dockerfile.lite's final-image
+ *                   stage lineage.
  *                   Docker source does not resolve Ubuntu versions or licences, so
  *                   those fields are explicitly NOASSERTION pending image scanning.
  *   4. baked model — onnx-community/pyannote-segmentation-3.0 (MIT), baked into
@@ -151,7 +152,7 @@ function pipPackages() {
   return [...byKey.values()];
 }
 
-// ── source 3: Lite final-stage apt packages ───────────────────────────────────
+// ── source 3: Lite final-image apt packages ───────────────────────────────────
 // Docker source gives us the exact declared package NAMES but not the resolved Ubuntu
 // versions or their package-level licences. Inventory the names honestly and leave those
 // fields NOASSERTION; an image scanner may enrich them after the image exists.
@@ -161,17 +162,51 @@ function liteAptPackages() {
     : join(ROOT, "deploy", "lite", "Dockerfile.lite");
   if (!existsSync(dockerfile)) return [];
   const text = readFileSync(dockerfile, "utf8");
-  const finalStart = text.match(/^FROM\s+\S+(?:\s+AS\s+final)\s*$/mi);
-  if (!finalStart || finalStart.index === undefined) {
+
+  // ALLOY: the opt-in Python bootstrap inserts named stages between `final` and
+  // `lite-system`. Resolve its default FROM argument and walk only the final image's
+  // ancestry, preserving the upstream single-stage result while excluding build-only stages.
+  const firstFrom = text.search(/^FROM\s+/mi);
+  const globalArgs = new Map();
+  const globalPrefix = firstFrom >= 0 ? text.slice(0, firstFrom) : text;
+  for (const match of globalPrefix.matchAll(
+    /^ARG\s+([a-z_][a-z0-9_]*)(?:=(?:"([^"]*)"|'([^']*)'|(\S+)))?\s*$/gmi,
+  )) {
+    globalArgs.set(match[1], match[2] ?? match[3] ?? match[4] ?? "");
+  }
+  const resolveBase = (base) => base.replace(
+    /\$\{([a-z_][a-z0-9_]*)\}|\$([a-z_][a-z0-9_]*)/gi,
+    (literal, braced, plain) => globalArgs.get(braced ?? plain) ?? literal,
+  );
+
+  const headers = [...text.matchAll(
+    /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+([a-z0-9_.-]+))\s*$/gmi,
+  )];
+  const stages = new Map(headers.map((header, index) => {
+    const bodyStart = header.index + header[0].length;
+    const bodyEnd = headers[index + 1]?.index ?? text.length;
+    return [header[2].toLowerCase(), {
+      base: resolveBase(header[1]).toLowerCase(),
+      body: text.slice(bodyStart, bodyEnd),
+    }];
+  }));
+
+  let stage = stages.get("final");
+  if (!stage) {
     warn("Dockerfile.lite has no named final stage — Lite apt inventory is empty");
     return [];
   }
-  const afterFinal = text.slice(finalStart.index + finalStart[0].length);
-  const nextStage = afterFinal.search(/^FROM\s+/mi);
-  const finalStage = (nextStage >= 0 ? afterFinal.slice(0, nextStage) : afterFinal)
-    .replace(/\\\r?\n/g, " ");
+  const lineageBodies = [];
+  const visited = new Set();
+  while (stage && !visited.has(stage)) {
+    visited.add(stage);
+    lineageBodies.push(stage.body);
+    stage = stages.get(stage.base);
+  }
+
+  const finalImageStages = lineageBodies.join("\n").replace(/\\\r?\n/g, " ");
   const names = new Set();
-  for (const match of finalStage.matchAll(/\bapt(?:-get)?\s+install\b([^&;\n]+)/gi)) {
+  for (const match of finalImageStages.matchAll(/\bapt(?:-get)?\s+install\b([^&;\n]+)/gi)) {
     for (const token of match[1].trim().split(/\s+/)) {
       if (!token || token.startsWith("-") || token.includes("$")) continue;
       const name = token.replace(/^["']|["']$/g, "").split("=")[0];
@@ -186,7 +221,7 @@ function liteAptPackages() {
     licenseConcluded: "NOASSERTION",
     copyrightText: "NOASSERTION",
     supplier: "Organization: Ubuntu",
-    comment: "Declared by deploy/lite/Dockerfile.lite final-stage apt install; version and package licence require enrichment from the built image.",
+    comment: "Declared by deploy/lite/Dockerfile.lite final-image stage lineage; version and package licence require enrichment from the built image.",
   }));
 }
 
