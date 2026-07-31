@@ -27,8 +27,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi_mcp import FastApiMCP
 from pydantic import BaseModel, Field, model_validator
 
+from .brand import is_alloy_branding_enabled, mcp_service_title, product_name
 from .link_parser import ParseMeetingLinkResponse, parse_meeting_url
-from .prompts import PROMPTS, get_prompt_result
+from .prompts import get_prompt_result, prompt_catalog
 from .streamable_http import install_streaming_http_transport
 
 _DEFAULT_GATEWAY_URL = "http://gateway:8000"
@@ -72,10 +73,12 @@ async def get_api_key(
 # Request models
 # ---------------------------
 class RequestMeetingBot(BaseModel):
+    # ALLOY: the deployed process resolves this visible schema label before model construction.
     meeting_url: Optional[str] = Field(
         None,
         description=(
-            "Full meeting URL. If provided, Vexa will parse it and extract platform/native_meeting_id/passcode.\n"
+            f"Full meeting URL. If provided, {product_name()} will parse it and extract "
+            "platform/native_meeting_id/passcode.\n"
             "Example (Teams Free): https://teams.live.com/meet/9361792952021?p=IXw5JhZRdoBvKnUXPy"
         ),
     )
@@ -133,10 +136,15 @@ def create_app(
     """
     base_url = (gateway_url or os.getenv("GATEWAY_URL") or _DEFAULT_GATEWAY_URL).rstrip("/")
 
+    # ALLOY: capture one runtime identity for the app, tool surface, and prompt surface.
+    branding_raw = os.getenv("ALLOY_BRANDING")
+    alloy_branding_enabled = is_alloy_branding_enabled(branding_raw)
+    brand = product_name(branding_raw)
+    prompts = prompt_catalog(branding_raw)
     _vexa_env = os.getenv("VEXA_ENV", "development")
     _public_docs = _vexa_env != "production"
     app = FastAPI(
-        title="Vexa MCP Service (v0.12)",
+        title=mcp_service_title(branding_raw),
         docs_url="/docs" if _public_docs else None,
         redoc_url="/redoc" if _public_docs else None,
         openapi_url="/openapi.json" if _public_docs else None,
@@ -183,7 +191,16 @@ def create_app(
     # ---------------------------
     # Tools (each a FastAPI route; operation_id = MCP tool name)
     # ---------------------------
-    @app.post("/parse-meeting-link", operation_id="parse_meeting_link", response_model=ParseMeetingLinkResponse)
+    @app.post(
+        "/parse-meeting-link",
+        operation_id="parse_meeting_link",
+        response_model=ParseMeetingLinkResponse,
+        description=(
+            f"Parse a meeting URL into fields used by {brand}."
+            if alloy_branding_enabled
+            else None
+        ),
+    )
     async def parse_meeting_link(
         data: ParseMeetingLinkRequest,
         api_key: str = Depends(get_api_key),
@@ -197,7 +214,15 @@ def create_app(
         _ = api_key  # Auth required for MCP usage, even though parsing doesn't call the gateway.
         return parse_meeting_url(data.meeting_url).model_dump()
 
-    @app.post("/request-meeting-bot", operation_id="request_meeting_bot")
+    @app.post(
+        "/request-meeting-bot",
+        operation_id="request_meeting_bot",
+        description=(
+            f"Request the {brand} bot to join a meeting for transcription."
+            if alloy_branding_enabled
+            else None
+        ),
+    )
     async def request_meeting_bot(
         data: RequestMeetingBot,
         api_key: str = Depends(get_api_key),
@@ -335,11 +360,11 @@ def create_app(
 
     @mcp.server.list_prompts()
     async def _list_prompts() -> mcp_types.ListPromptsResult:
-        return mcp_types.ListPromptsResult(prompts=list(PROMPTS.values()))
+        return mcp_types.ListPromptsResult(prompts=list(prompts.values()))
 
     @mcp.server.get_prompt()
     async def _get_prompt(name: str, arguments: Optional[Dict[str, str]] = None) -> mcp_types.GetPromptResult:
-        return get_prompt_result(name, arguments)
+        return get_prompt_result(name, arguments, branding_raw=branding_raw)
 
     mcp.mount_http()
     # fastapi-mcp 0.4 buffers the ASGI response; a sessioned GET is an open SSE
