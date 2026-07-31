@@ -4,3 +4,5 @@
   are unchanged.
 - **Terminal production dependency security refresh.** Patched Next.js, Auth.js, PostCSS, Sharp,
   and UUID dependency paths; the production npm audit now reports zero known vulnerabilities.
+- **Lite workload cleanup.** The process runtime now waits for self-completing workloads
+  independently of later API polls, so stopped meeting bots do not remain as zombie processes.
