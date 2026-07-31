@@ -11,7 +11,7 @@ import asyncio
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 
 from admin_api.app import db as app_db
 from admin_api.app.main import create_app
@@ -162,15 +162,28 @@ def test_internal_validate_fail_closed_when_secret_unset(pg_url, pg_async_url, m
     _dispose_async_engine()
 
 
-def test_expired_token_rejected(client):
+def test_expired_token_rejected(client, pg_url):
     """A token past expires_at must be rejected 401 by /internal/validate."""
     user_id = client.post("/admin/users", headers=_admin(),
                           json={"email": "d@vexa.ai"}).json()["id"]
-    # expires_in must be > 0 to set an expiry; use a tiny TTL and let it lapse.
-    token_value = client.post(f"/admin/users/{user_id}/tokens?scope=bot&expires_in=1",
+    # expires_in must be > 0 to set an expiry. Move the persisted deadline into the past
+    # deterministically so the contract does not depend on scheduler or wall-clock timing.
+    token_value = client.post(f"/admin/users/{user_id}/tokens?scope=bot&expires_in=60",
                               headers=_admin()).json()["token"]
-    import time
-    time.sleep(1.5)
+    sync_engine = create_engine(pg_url)
+    try:
+        with sync_engine.begin() as conn:
+            changed = conn.execute(
+                text(
+                    "UPDATE api_tokens "
+                    "SET expires_at = TIMESTAMP '2000-01-01 00:00:00' "
+                    "WHERE token = :token"
+                ),
+                {"token": token_value},
+            ).rowcount
+        assert changed == 1
+    finally:
+        sync_engine.dispose()
     r = client.post("/internal/validate", headers={"X-Internal-Secret": INTERNAL_SECRET},
                     json={"token": token_value})
     assert r.status_code == 401
