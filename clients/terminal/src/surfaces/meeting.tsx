@@ -16,6 +16,7 @@ import { useLiveMeetings, useLiveMeetingsConnection, liveMeetingsNow, refreshMee
 import { usePreviewPinTab } from "./previewPinTab";
 import { defaultBotName } from "./defaultBotName";
 import { shouldShowRoomCount } from "./alloyRoomCount";
+import { productName } from "../app/productBrand";
 import { parseMeetingInput } from "./meetingId";
 import { getJitsiHosts } from "./jitsiHosts";
 import { mintTranscriptShare, mintInvite, listSharedMemberships, type Membership } from "./workspaceApi";
@@ -634,6 +635,7 @@ function CalendarSyncButton({ variant = "icon" }: { variant?: "icon" | "row" }) 
 
 // ── Meetings LIST (left) ─────────────────────────────────────────────────────────
 function MeetingsList() {
+  const brand = productName();
   const layout = useService(LayoutServiceId);
   // The meeting LIST lives on the Today page (the center) — the sidebar never renders it too
   // (design-spec §v4 anti-pattern: same list twice). The rail keeps only its ACTIONS + a link to Today.
@@ -692,7 +694,7 @@ function MeetingsList() {
         <div style={{ display: "flex", gap: 6 }}>
           <input value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void addBot(); }}
             placeholder="Paste a meeting link (Meet / Zoom / Teams / Jitsi)…" style={{ flex: 1, minWidth: 0, background: "var(--panel)", border: "1px solid var(--line2)", borderRadius: 7, padding: "6px 8px", color: "var(--t1)", fontSize: 12, outline: "none" }} />
-          <button onClick={() => void addBot()} disabled={!url.trim() || sent === "sending"} title="Send the Vexa bot to this meeting"
+          <button onClick={() => void addBot()} disabled={!url.trim() || sent === "sending"} title={`Send the ${brand} bot to this meeting`}
             style={{ flex: "none", background: url.trim() ? "var(--accent)" : "var(--panel2)", color: url.trim() ? "var(--on-accent)" : "var(--t3)", border: "none", borderRadius: 7, padding: "0 10px", fontSize: 12, fontWeight: 600, cursor: url.trim() ? "pointer" : "default" }}>
             {sent === "sending" ? "…" : "Add bot"}
           </button>

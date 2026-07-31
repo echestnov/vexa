@@ -12,11 +12,14 @@
  *  direct entry with an honest banner naming the OAuth upgrade path. */
 import { useEffect, useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
+import { productName, terminalName } from "./productBrand";
 
 type Status = "checking" | "out" | "in";
 type Providers = { google: boolean; microsoft: boolean };
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
+  const brand = productName();
+  const terminal = terminalName();
   const [status, setStatus] = useState<Status>("checking");
   const [providers, setProviders] = useState<Providers>({ google: false, microsoft: false });
   const [adminExists, setAdminExists] = useState(true); // fail-safe: plain sign-in until told otherwise
@@ -82,15 +85,15 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/vexa-logo.svg" alt="Vexa" width={28} height={28} style={{ borderRadius: 8, display: "block", flex: "none" }} />
+          <img src="/vexa-logo.svg" alt={brand} width={28} height={28} style={{ borderRadius: 8, display: "block", flex: "none" }} />
           <div style={{ fontSize: 15, fontWeight: 600, color: "var(--t1)" }}>
-            {claiming ? "Set up your instance" : "Vexa Terminal"}
+            {claiming ? "Set up your instance" : terminal}
           </div>
         </div>
         {claiming ? (
           <>
             <div style={{ fontSize: 12, color: "var(--t3)", lineHeight: 1.5 }}>
-              This Vexa instance has no administrator yet. The first sign-in becomes the admin and can
+              This {brand} instance has no administrator yet. The first sign-in becomes the admin and can
               configure models, transcription, and other users.
             </div>
             <div

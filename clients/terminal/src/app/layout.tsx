@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Analytics } from "./AnalyticsScript";
+import { productName, terminalName } from "./productBrand";
 
 export const metadata: Metadata = {
-  title: "Vexa Terminal",
+  title: terminalName(),
   description:
-    "AI-first knowledge-worker terminal — Claude Code × Outlook on Vexa's meeting-bot + agentic-runtime backend.",
+    `AI-first knowledge-worker terminal — Claude Code × Outlook on ${productName()}'s meeting-bot + agentic-runtime backend.`,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
