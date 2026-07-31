@@ -6,3 +6,5 @@
   and UUID dependency paths; the production npm audit now reports zero known vulnerabilities.
 - **Lite workload cleanup.** The process runtime now waits for self-completing workloads
   independently of later API polls, so stopped meeting bots do not remain as zombie processes.
+- **Release fixture isolation.** Candidate-image-map tests now clear inherited Git repository
+  routing before creating fixture commits, preventing hooks from overwriting the caller's identity.
