@@ -241,9 +241,11 @@ class LiteProvenanceRunnerTest(unittest.TestCase):
         self.temp = Path(self.temp_dir.name)
         self.log = self.temp / "calls.log"
         self.counter = self.temp / "identity-count"
+        self.health_counter = self.temp / "health-count"
         self.fake_make = self.temp / "make"
         self.fake_docker = self.temp / "docker"
         self.fake_identity = self.temp / "source-identity"
+        self.fake_sleep = self.temp / "sleep"
         self.env_file = self.temp / ".env"
         self.env_file.write_text("IMAGE_TAG=v012\n", encoding="utf-8")
         self._write_executable(
@@ -288,13 +290,33 @@ case "$joined" in
   *'ai.vexa.source.fingerprint'*) printf '%s\\n' "${FAKE_IMAGE_FINGERPRINT:-$FAKE_FINGERPRINT}" ;;
   *'ai.vexa.source.dirty'*) printf '%s\\n' "$FAKE_DIRTY" ;;
   *'RepoDigests'*) printf '%s\\n' "$FAKE_REPO_DIGEST" ;;
-  *'.State.Health'*) printf '%s\\n' "$FAKE_HEALTH" ;;
+  *'.State.Health'*)
+    if [[ -n "${FAKE_HEALTH_SEQUENCE:-}" ]]; then
+      health_count=0
+      [[ -f "$HEALTH_COUNTER" ]] && health_count="$(cat "$HEALTH_COUNTER")"
+      IFS=',' read -r -a health_sequence <<< "$FAKE_HEALTH_SEQUENCE"
+      health_index="$health_count"
+      if ((health_index >= ${#health_sequence[@]})); then
+        health_index=$((${#health_sequence[@]} - 1))
+      fi
+      printf '%s\\n' "${health_sequence[$health_index]}"
+      printf '%s' "$((health_count + 1))" > "$HEALTH_COUNTER"
+    else
+      printf '%s\\n' "$FAKE_HEALTH"
+    fi
+    ;;
   *'.State.Running'*) printf '%s\\n' "${FAKE_RUNNING:-true}" ;;
   *'{{.Image}}'*) printf '%s\\n' "$FAKE_IMAGE_ID" ;;
   *'ai.vexa.lite.mode'*) printf '%s\\n' "$FAKE_MODE" ;;
   *'ai.vexa.lite.expected-image'*) printf '%s\\n' "$FAKE_EXPECTED_IMAGE" ;;
   *) printf 'unexpected fake docker call: %s\\n' "$joined" >&2; exit 9 ;;
 esac
+""",
+        )
+        self._write_executable(
+            self.fake_sleep,
+            """#!/usr/bin/env bash
+exit 0
 """,
         )
 
@@ -310,6 +332,7 @@ esac
         repo_digest = "vexaai/vexa-lite@" + ("ef" * 32)
         return {
             **_controlled_env(),
+            "PATH": f"{self.temp}:{POSIX_PATH}",
             "ROOT": str(ROOT),
             "ENV_FILE": str(self.env_file),
             "SOURCE_IDENTITY_BIN": str(self.fake_identity),
@@ -317,6 +340,7 @@ esac
             "DOCKER_BIN": str(self.fake_docker),
             "FAKE_LOG": str(self.log),
             "IDENTITY_COUNTER": str(self.counter),
+            "HEALTH_COUNTER": str(self.health_counter),
             "FAKE_REVISION": REVISION,
             "FAKE_DIRTY": "1",
             "FAKE_FINGERPRINT": FINGERPRINT,
@@ -376,6 +400,26 @@ esac
         self.assertIn("<LITE_MODE=dev>", calls)
         self.assertIn("[ALLOY] Lite provenance: MATCH", completed.stdout)
 
+    def test_dev_waits_for_starting_container_to_become_healthy(self) -> None:
+        completed = self.run_runner(
+            "dev",
+            env=self.runner_env(FAKE_HEALTH_SEQUENCE="starting,healthy"),
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("[ALLOY] Lite provenance: MATCH", completed.stdout)
+        self.assertEqual(self.health_counter.read_text(encoding="utf-8"), "3")
+
+    def test_dev_stops_after_bounded_wait_when_health_remains_starting(self) -> None:
+        completed = self.run_runner(
+            "dev",
+            env=self.runner_env(FAKE_HEALTH_SEQUENCE="starting"),
+        )
+
+        self.assertEqual(completed.returncode, 1, completed.stderr)
+        self.assertIn("[ALLOY] Lite provenance: UNHEALTHY", completed.stdout)
+        self.assertEqual(self.health_counter.read_text(encoding="utf-8"), "91")
+
     def test_dev_stops_before_up_when_source_changes_during_build(self) -> None:
         changed = "12" * 32
         completed = self.run_runner(
@@ -415,6 +459,21 @@ esac
         self.assertIn(f"<APP_IMAGE={digest}>", calls)
         self.assertIn("<LITE_MODE=published>", calls)
         self.assertIn("[ALLOY] Lite provenance: MATCH", completed.stdout)
+
+    def test_published_waits_for_starting_container_to_become_healthy(self) -> None:
+        digest = "vexaai/vexa-lite@" + ("ef" * 32)
+        completed = self.run_runner(
+            "published",
+            env=self.runner_env(
+                FAKE_MODE="published",
+                FAKE_EXPECTED_IMAGE=digest,
+                FAKE_HEALTH_SEQUENCE="starting,healthy",
+            ),
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("[ALLOY] Lite provenance: MATCH", completed.stdout)
+        self.assertEqual(self.health_counter.read_text(encoding="utf-8"), "3")
 
     def test_published_stops_before_up_when_repo_digest_is_missing(self) -> None:
         completed = self.run_runner(

@@ -164,6 +164,23 @@ status_command() {
   [[ "$verdict" == "MATCH" ]]
 }
 
+# ALLOY: lifecycle commands wait for Docker's health state to settle before the strict readback.
+wait_for_runtime_health() {
+  local attempt running health
+  for ((attempt = 1; attempt <= 90; attempt++)); do
+    if ! running="$(container_value '{{.State.Running}}' 2>/dev/null)"; then
+      return 0
+    fi
+    health="$(container_value '{{if .State.Health}}{{.State.Health.Status}}{{else if .State.Running}}running{{else}}stopped{{end}}')"
+    if [[ "$running" != "true" || "$health" != "starting" ]]; then
+      return 0
+    fi
+    if ((attempt < 90)); then
+      sleep 2
+    fi
+  done
+}
+
 dev_command() {
   local tag image_ref image_id image_revision image_dirty image_fingerprint
   load_identity BEFORE
@@ -200,6 +217,7 @@ dev_command() {
   run_make up ALLOY_LITE_PROVENANCE=1 "APP_IMAGE=$image_id" LITE_MODE=dev
   run_make init-db
   run_make test
+  wait_for_runtime_health
   status_command
 }
 
@@ -218,6 +236,7 @@ published_command() {
   run_make up ALLOY_LITE_PROVENANCE=1 "APP_IMAGE=$repo_digest" LITE_MODE=published
   run_make init-db
   run_make test
+  wait_for_runtime_health
   status_command
 }
 
