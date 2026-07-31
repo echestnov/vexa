@@ -3,8 +3,13 @@ import { cpSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
+import { brandManifest, brandStaticHtml, productName } from './scripts/branding.mjs';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WATCH = process.argv.includes('--watch');
+// ALLOY: resolve one exact build identity for emitted JS, manifest, and static HTML.
+const BRANDING_RAW = process.env.ALLOY_BRANDING;
+const PRODUCT_NAME = productName(BRANDING_RAW);
 
 // Consume the v0.12 capture bricks by PACKAGE NAME (their published surface), not
 // by reaching into their src/. Aliased to each brick's index so esbuild still
@@ -24,6 +29,12 @@ rmSync(outdir, { recursive: true, force: true });
 mkdirSync(outdir, { recursive: true });
 
 const pad = (n) => String(n).padStart(2, '0');
+
+// ALLOY: transform emitted HTML only; the checked-in upstream source stays byte-for-byte Vexa.
+function writeBrandedHtml(file) {
+  const source = readFileSync(`src/${file}`, 'utf8');
+  writeFileSync(`${outdir}/${file}`, brandStaticHtml(source, BRANDING_RAW));
+}
 
 // Extract the AudioWorklet body from @vexa/gmeet-capture's pcm-capture.ts (the
 // SSOT) and resolve its two interpolations (BLOCK, the processor name), so the
@@ -45,9 +56,9 @@ const postBuild = {
   setup(b) {
     b.onEnd((result) => {
       if (result.errors.length) return;
-      cpSync('src/sidepanel.html', `${outdir}/sidepanel.html`);
-      cpSync('src/offscreen.html', `${outdir}/offscreen.html`);
-      cpSync('src/mic-permission.html', `${outdir}/mic-permission.html`);
+      writeBrandedHtml('sidepanel.html');
+      writeBrandedHtml('offscreen.html');
+      writeBrandedHtml('mic-permission.html');
       cpSync('assets', `${outdir}/assets`, { recursive: true });
       // Ship the PCM AudioWorklet as a real file (a web_accessible_resource), so
       // the offscreen mic path can load it via chrome.runtime.getURL — MV3's CSP
@@ -58,7 +69,11 @@ const postBuild = {
       const now = new Date();
       const stampHuman = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
       writeFileSync(`${outdir}/build-stamp.txt`, JSON.stringify({ ts: Date.now(), human: stampHuman }));
-      const manifest = JSON.parse(readFileSync('manifest.json', 'utf8'));
+      // ALLOY: clone and transform only the emitted manifest; technical filenames remain stable.
+      const manifest = brandManifest(
+        JSON.parse(readFileSync('manifest.json', 'utf8')),
+        BRANDING_RAW,
+      );
       manifest.version = `0.${now.getMonth() + 1}${pad(now.getDate())}.${now.getHours()}${pad(now.getMinutes())}.${now.getSeconds()}`;
       manifest.version_name = `dev ${stampHuman}`;
       writeFileSync(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2));
@@ -85,6 +100,8 @@ const ctx = await context({
   format: 'iife',
   target: 'es2020',
   alias: vexaAlias,
+  // ALLOY: all TypeScript entrypoints consume the same build-selected display name.
+  define: { __ALLOY_PRODUCT_NAME__: JSON.stringify(PRODUCT_NAME) },
   logLevel: 'silent',
   plugins: [postBuild],
 });

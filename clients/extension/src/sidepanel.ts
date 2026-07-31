@@ -11,6 +11,7 @@
  * script to begin per-participant capture.
  */
 import { createTranscriptManager, groupSegments, type TranscriptSegment } from './transcript-rendering';
+import { PRODUCT_NAME } from './branding';
 import { type CaptureStatus, isActive } from './capture-liveness';
 import { resolveEndpoints, normalizeDeployment, DEFAULT_DEPLOYMENT } from './endpoints';
 
@@ -194,7 +195,8 @@ function renderFeed(): void {
     feed.innerHTML = `<div class="empty"><div style="font-size:22px;">&#128263;</div><div>${escapeHtml(state.error || 'No audio — capturing 0 streams.')}</div></div>`;
   } else {
     feed.innerHTML = `<div class="empty" id="emptyState"><div style="font-size:22px;">&#127911;</div>`
-      + `<div>Join a Google Meet and Vexa will capture it. Read the transcript on the dashboard.</div></div>`;
+      // ALLOY: the runtime reset state follows the build-selected visible identity.
+      + `<div>Join a Google Meet and ${PRODUCT_NAME} will capture it. Read the transcript on the dashboard.</div></div>`;
   }
 }
 

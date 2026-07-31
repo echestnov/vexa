@@ -8,7 +8,8 @@
     "build": "node build.mjs",
     "dev": "node build.mjs --watch",
     "typecheck": "tsc --noEmit",
-    "test": "tsx src/endpoints.test.ts && tsx src/capture-liveness.test.ts"
+    "test": "tsx src/endpoints.test.ts && tsx src/capture-liveness.test.ts && npm run test:branding",
+    "test:branding": "node --test scripts/branding.test.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.287",

@@ -12,7 +12,7 @@ const check = (name: string, cond: boolean, detail = ''): void => {
   if (!cond) failed++;
 };
 const NS = (over: Partial<Parameters<typeof noSignalCheck>[0]> = {}) =>
-  noSignalCheck({ status: 'starting', paused: false, frames: 0, lastFrameAt: 0, startedAt: 1000, now: 1000, noSignalMs: 6000, mixed: true, ...over });
+  noSignalCheck({ status: 'starting', paused: false, frames: 0, lastFrameAt: 0, startedAt: 1000, now: 1000, noSignalMs: 6000, mixed: true, productName: 'Vexa', ...over });
 
 // ── onFrameObserved: a frame is the evidence that earns "capturing" ──
 check('frame promotes starting → capturing', onFrameObserved('starting') === 'capturing');
@@ -33,6 +33,9 @@ check('within warm-up grace → no change', NS({ now: 1000 + 5999 }) === null);
   check('past grace w/ 0 frames → no-signal', r?.status === 'no-signal');
   check('0-frames hint names the toolbar mint (mixed)', !!r && /toolbar icon/.test(r.error) && /0 streams/.test(r.error));
 }
+check('opt-in product name reaches the toolbar hint', /Alloy\.Meeting toolbar/.test(
+  NS({ now: 9000, mixed: true, productName: 'Alloy.Meeting' })?.error || '',
+));
 check('gmeet 0-frames hint is lane-specific (no toolbar)', /meeting/.test(NS({ now: 9000, mixed: false })?.error || '') && !/toolbar/.test(NS({ now: 9000, mixed: false })?.error || ''));
 {
   const r = NS({ status: 'capturing', frames: 42, lastFrameAt: 1000, now: 1000 + 7000 });  // was flowing, then stalled
@@ -50,16 +53,16 @@ check('idle/connecting are not watched', NS({ status: 'idle', now: 99999 }) === 
   st = 'starting';
   check('scenario: ready ⇒ starting, not capturing', st === 'starting');
   // 4s pass, still no frame → within grace, stays starting
-  check('scenario: 4s no frame ⇒ still starting', (noSignalCheck({ status: st, paused: false, frames, lastFrameAt, startedAt, now: 4000, noSignalMs: 6000, mixed: true }) === null));
+  check('scenario: 4s no frame ⇒ still starting', (noSignalCheck({ status: st, paused: false, frames, lastFrameAt, startedAt, now: 4000, noSignalMs: 6000, mixed: true, productName: 'Vexa' }) === null));
   // 7s pass, still no frame → no-signal (this is the "capturing 0 streams" case, now honest)
-  const w = noSignalCheck({ status: st, paused: false, frames, lastFrameAt, startedAt, now: 7000, noSignalMs: 6000, mixed: true });
+  const w = noSignalCheck({ status: st, paused: false, frames, lastFrameAt, startedAt, now: 7000, noSignalMs: 6000, mixed: true, productName: 'Vexa' });
   st = w!.status;
   check('scenario: 7s no frame ⇒ no-signal (was the false "Listening")', st === 'no-signal');
   // a frame finally arrives → capturing (self-heals)
   frames++; lastFrameAt = 8000; st = onFrameObserved(st);
   check('scenario: a frame ⇒ capturing (earned)', st === 'capturing');
   // recent frame → stays capturing
-  check('scenario: recent frame ⇒ stays capturing', noSignalCheck({ status: st, paused: false, frames, lastFrameAt, startedAt, now: 9000, noSignalMs: 6000, mixed: true }) === null);
+  check('scenario: recent frame ⇒ stays capturing', noSignalCheck({ status: st, paused: false, frames, lastFrameAt, startedAt, now: 9000, noSignalMs: 6000, mixed: true, productName: 'Vexa' }) === null);
 }
 
 if (failed) { console.error(`\n❌ capture-liveness (L2): ${failed} check(s) FAILED.`); throw new Error(`${failed} failed`); }

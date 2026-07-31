@@ -6,6 +6,8 @@
  * persists permission for the extension origin, so the offscreen capture works
  * thereafter.
  */
+import { PRODUCT_NAME } from './branding';
+
 const statusEl = document.getElementById('status')!;
 
 async function grant(): Promise<void> {
@@ -14,7 +16,8 @@ async function grant(): Promise<void> {
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: true });
     s.getTracks().forEach(t => t.stop());
-    statusEl.textContent = 'Microphone enabled. Go back to the Vexa panel and press Start.';
+    // ALLOY: emitted JS receives the same build-selected identity as the permission HTML.
+    statusEl.textContent = `Microphone enabled. Go back to the ${PRODUCT_NAME} panel and press Start.`;
     statusEl.className = 'ok';
   } catch (err: any) {
     statusEl.textContent = `Permission ${err.name === 'NotAllowedError' ? 'denied' : 'failed'}: ${err.name}. `
