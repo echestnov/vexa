@@ -27,10 +27,13 @@ LOCAL_PROFILE = {
     "ALLOY_STT_LANGUAGE_MODE": "auto",
     "ALLOY_STT_TELEMETRY": "1",
 }
+MAKE_RUNTIME_DEFAULTS = {**RUNTIME_DEFAULTS, "ALLOY_BRANDING": "0"}
+MAKE_LOCAL_PROFILE = {**LOCAL_PROFILE, "ALLOY_BRANDING": "1"}
 BUILD_DEFAULTS = {
     "ALLOY_SKIP_HF_CACHE_WARM": "0",
     "ALLOY_LITE_BUNDLED_PYTHON": "0",
     "NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT": "0",
+    "ALLOY_BRANDING": "0",
 }
 POSIX_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
@@ -175,7 +178,7 @@ def _runtime_values_from_dry_run(
         resolver = dry_run[start:end].replace("\\\n", "\n")
         if "docker" in resolver:
             raise AssertionError(f"unsafe command entered resolver-only test fragment:\n{resolver}")
-        names = tuple(RUNTIME_DEFAULTS)
+        names = tuple(MAKE_RUNTIME_DEFAULTS)
         printf = "\n".join(
             f"printf '{name}=%s\\n' \"${{{name}}}\""
             for name in names
@@ -197,12 +200,20 @@ def _build_args(dry_run: str) -> dict[str, str]:
         re.findall(
             r"--build-arg\s+"
             r"(ALLOY_SKIP_HF_CACHE_WARM|ALLOY_LITE_BUNDLED_PYTHON|"
-            r"NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT)"
+            r"NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT|ALLOY_BRANDING)"
             r"=([^\s\\]+)",
             dry_run,
         )
     )
     return found
+
+
+def _entrypoint_brand_name(env: dict[str, str] | None = None) -> str:
+    source = ENTRYPOINT.read_text(encoding="utf-8")
+    start = source.index('export ALLOY_BRANDING=')
+    end = source.index("\nfi", start) + len("\nfi")
+    resolver = source[start:end]
+    return _run_bash(f'{resolver}\nprintf "%s\\n" "$ALLOY_DISPLAY_NAME"', env)
 
 
 class AlloyLiteOptInTest(unittest.TestCase):
@@ -258,19 +269,34 @@ class AlloyLiteOptInTest(unittest.TestCase):
             {"ALLOY_STT_TELEMETRY": "1"},
         )
 
+    def test_entrypoint_branding_is_exact_opt_in(self) -> None:
+        self.assertEqual(
+            _real_export_values(ENTRYPOINT, ("ALLOY_BRANDING",)),
+            {"ALLOY_BRANDING": "0"},
+        )
+        self.assertEqual(_entrypoint_brand_name(), "Vexa")
+        self.assertEqual(_entrypoint_brand_name({"ALLOY_BRANDING": "1"}), "Alloy.Meeting")
+        for invalid in ("", "0", "true", "yes", "2"):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(
+                    _entrypoint_brand_name({"ALLOY_BRANDING": invalid}),
+                    "Vexa",
+                )
+
     def test_make_runtime_precedence_is_explicit_then_env_file_then_default(self) -> None:
-        env_profile = "\n".join(f"{key}={value}" for key, value in LOCAL_PROFILE.items())
+        env_profile = "\n".join(f"{key}={value}" for key, value in MAKE_LOCAL_PROFILE.items())
         alternate_profile = {
             "ALLOY_STT_MAX_CONCURRENCY": "3",
             "ALLOY_STT_CHANNEL_BACKPRESSURE": "0",
             "ALLOY_STT_LANGUAGE_MODE": "configured",
             "ALLOY_STT_TELEMETRY": "0",
+            "ALLOY_BRANDING": "2",
         }
-        empty_env = "\n".join(f"{key}=" for key in RUNTIME_DEFAULTS)
+        empty_env = "\n".join(f"{key}=" for key in MAKE_RUNTIME_DEFAULTS)
 
         cases = [
-            ("safe defaults", "", None, None, RUNTIME_DEFAULTS),
-            ("non-empty .env", env_profile, None, None, LOCAL_PROFILE),
+            ("safe defaults", "", None, None, MAKE_RUNTIME_DEFAULTS),
+            ("non-empty .env", env_profile, None, None, MAKE_LOCAL_PROFILE),
             (
                 "ambient overrides .env",
                 env_profile,
@@ -288,11 +314,11 @@ class AlloyLiteOptInTest(unittest.TestCase):
             (
                 "empty .env cannot erase ambient",
                 empty_env,
-                LOCAL_PROFILE,
+                MAKE_LOCAL_PROFILE,
                 None,
-                LOCAL_PROFILE,
+                MAKE_LOCAL_PROFILE,
             ),
-            ("empty .env falls back safely", empty_env, None, None, RUNTIME_DEFAULTS),
+            ("empty .env falls back safely", empty_env, None, None, MAKE_RUNTIME_DEFAULTS),
         ]
         for name, env_text, ambient, make_vars, expected in cases:
             with self.subTest(name=name):
@@ -304,6 +330,23 @@ class AlloyLiteOptInTest(unittest.TestCase):
                     ),
                     expected,
                 )
+
+    def test_make_passes_runtime_branding_to_the_container(self) -> None:
+        dry_run = _make_dry_run("up")
+        self.assertIn('-e ALLOY_BRANDING="$ALLOY_BRANDING"', dry_run)
+
+    def test_dockerfile_propagates_branding_to_terminal_build_and_runtime(self) -> None:
+        source = DOCKERFILE.read_text(encoding="utf-8")
+        terminal_start = source.index(" AS terminal-builder")
+        terminal_end = source.index("\nFROM ", terminal_start)
+        terminal = source[terminal_start:terminal_end]
+        final = source[source.index(" AS final") :]
+
+        self.assertIn('ARG ALLOY_BRANDING="0"', terminal)
+        self.assertIn("ENV NEXT_PUBLIC_ALLOY_BRANDING=$ALLOY_BRANDING", terminal)
+        self.assertIn('ARG ALLOY_BRANDING="0"', final)
+        self.assertIn("ALLOY_BRANDING=$ALLOY_BRANDING", final)
+        self.assertIn("NEXT_PUBLIC_ALLOY_BRANDING=$ALLOY_BRANDING", final)
 
     def test_build_and_push_dry_runs_share_safe_default_build_args(self) -> None:
         build = _build_args(_make_dry_run("build"))
@@ -319,7 +362,8 @@ class AlloyLiteOptInTest(unittest.TestCase):
         build_args_owner = source[start:end]
         resolver_calls = re.findall(
             r"\$\(call\s+([A-Za-z0-9_-]+),"
-            r"(ALLOY_SKIP_HF_CACHE_WARM|NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT)\)",
+            r"(ALLOY_SKIP_HF_CACHE_WARM|NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT|"
+            r"ALLOY_BRANDING)\)",
             build_args_owner,
         )
         self.assertEqual(
@@ -327,6 +371,7 @@ class AlloyLiteOptInTest(unittest.TestCase):
             [
                 ("alloy_build_value", "ALLOY_SKIP_HF_CACHE_WARM"),
                 ("alloy_build_value", "NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT"),
+                ("alloy_build_value", "ALLOY_BRANDING"),
             ],
         )
         resolver_start = source.index("alloy_build_value =")

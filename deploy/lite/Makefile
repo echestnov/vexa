@@ -70,7 +70,7 @@ define set_tag
 endef
 
 help:
-	@echo "Vexa Lite (v0.12)"
+	@echo "$(ALLOY_DISPLAY_NAME) Lite (v0.12)"
 	@echo "  make -C deploy/lite all     # provision + run + verify (this is `make lite` from root)"
 	@echo "  make -C deploy/lite dev     # ALLOY: build + run this checkout with exact provenance"
 	@echo "  make -C deploy/lite published # ALLOY: pull + run an exact published digest"
@@ -83,7 +83,7 @@ help:
 # ── Deploy lifecycle ──────────────────────────────────────────────────────────────────────────────
 all: env preflight up init-db test
 	@HOST=$$(hostname -I 2>/dev/null | awk '{print $$1}'); HOST=$${HOST:-localhost}; \
-	echo ""; echo "Vexa Lite is running."; \
+	echo ""; echo "$(ALLOY_DISPLAY_NAME) Lite is running."; \
 	echo "  Terminal:  http://$$HOST:$(HOST_TERMINAL_PORT)"; \
 	echo "  API docs:  http://$$HOST:$(HOST_GATEWAY_PORT)/docs"; \
 	echo "  Agent API: http://$$HOST:$(HOST_AGENT_PORT)"
@@ -152,6 +152,7 @@ up: preflight
 	ALLOY_STT_CHANNEL_BACKPRESSURE=$$(alloyv ALLOY_STT_CHANNEL_BACKPRESSURE 0); \
 	ALLOY_STT_LANGUAGE_MODE=$$(alloyv ALLOY_STT_LANGUAGE_MODE configured); \
 	ALLOY_STT_TELEMETRY=$$(alloyv ALLOY_STT_TELEMETRY 0); \
+	ALLOY_BRANDING=$$(alloyv ALLOY_BRANDING 0); \
 	$(ALLOY_LITE_IMAGE_SELECTION) \
 	CLAUDE_CREDS="$$HOME/.claude/.credentials.json"; \
 	if [ -f "$$CLAUDE_CREDS" ]; then \
@@ -196,7 +197,7 @@ up: preflight
 		TX_URL=http://$(WHISPER_CONTAINER):8000; TX_TOKEN=$${TX_TOKEN:-local-vexa}; \
 		echo "  ✓ local STT ready — routing transcription to $$TX_URL (model $(WHISPER_MODEL))"; \
 	fi; \
-	echo "Starting Vexa Lite ($$IMG)..."; \
+	echo "Starting $(ALLOY_DISPLAY_NAME) Lite ($$IMG)..."; \
 	docker rm -f $(APP_CONTAINER) 2>/dev/null || true; \
 	docker run -d --name $(APP_CONTAINER) --shm-size=2g --network $(NETWORK) --restart unless-stopped \
 		$(ALLOY_LITE_CONTAINER_LABELS) \
@@ -210,6 +211,7 @@ up: preflight
 		-e ALLOY_STT_CHANNEL_BACKPRESSURE="$$ALLOY_STT_CHANNEL_BACKPRESSURE" \
 		-e ALLOY_STT_LANGUAGE_MODE="$$ALLOY_STT_LANGUAGE_MODE" \
 		-e ALLOY_STT_TELEMETRY="$$ALLOY_STT_TELEMETRY" \
+		-e ALLOY_BRANDING="$$ALLOY_BRANDING" \
 		-e MINIO_ENDPOINT=$(MINIO_CONTAINER):9000 -e MINIO_ACCESS_KEY=$(MINIO_ACCESS_KEY) \
 		-e MINIO_SECRET_KEY=$(MINIO_SECRET_KEY) -e MINIO_BUCKET=$(MINIO_BUCKET) -e MINIO_SECURE=false \
 		-e VEXA_PUBLIC_API_URL=http://localhost:$(HOST_GATEWAY_PORT) \
@@ -218,7 +220,7 @@ up: preflight
 		"$$IMG" > /dev/null; \
 	echo "  Waiting for the gateway (up to 3 min)..."; \
 	for i in $$(seq 1 36); do curl -sf -o /dev/null http://localhost:$(HOST_GATEWAY_PORT)/health 2>/dev/null && break; sleep 5; done; \
-	echo "  ✓ Vexa Lite running"
+	echo "  ✓ $(ALLOY_DISPLAY_NAME) Lite running"
 
 ## init-db — schema converges on each service's startup (admin/meeting ensure_schema); no-op hook.
 init-db:
@@ -234,7 +236,7 @@ test:
 
 ## down — stop + remove app + sidecars + network (volumes persist; `docker volume rm vexa-lite-pgdata vexa-lite-miniodata` to wipe).
 down:
-	@echo "Stopping Vexa Lite..."
+	@echo "Stopping $(ALLOY_DISPLAY_NAME) Lite..."
 	@docker rm -f $(APP_CONTAINER) $(PG_CONTAINER) $(MINIO_CONTAINER) $(WHISPER_CONTAINER) 2>/dev/null || true
 	@docker network rm $(NETWORK) 2>/dev/null || true
 	@echo "  ✓ Stopped (data volumes kept)"
@@ -266,6 +268,9 @@ stt-smoke:
 # then a non-empty file value, then the upstream-compatible safe default.
 alloy_build_value = $(or $(strip $($(1))),$(strip $(shell if [ -f "$(ENV_FILE)" ]; then sed -n 's/^$(1)=//p' "$(ENV_FILE)" | head -n 1 | sed -E 's/[[:space:]]+$$//'; fi)),0)
 
+# ALLOY: this Make runtime owns operator-visible product naming; only exact `1` selects Alloy.
+ALLOY_DISPLAY_NAME = $(if $(filter 1,$(call alloy_build_value,ALLOY_BRANDING)),Alloy.Meeting,Vexa)
+
 # ALLOY: normalize the bundled-Python switch once; only exact `1` may select the fallback stage.
 alloy_exact_one = $(if $(filter 1,$(call alloy_build_value,$(1))),1,0)
 override ALLOY_LITE_BUNDLED_PYTHON_RESOLVED := $(call alloy_exact_one,ALLOY_LITE_BUNDLED_PYTHON)
@@ -289,7 +294,8 @@ ALLOY_LITE_BUILD_ARGS = \
 	--build-arg ALLOY_SKIP_HF_CACHE_WARM=$(call alloy_build_value,ALLOY_SKIP_HF_CACHE_WARM) \
 	--build-arg ALLOY_LITE_BUNDLED_PYTHON=$(ALLOY_LITE_BUNDLED_PYTHON_RESOLVED) \
 	--build-arg ALLOY_LITE_PYTHON_STAGE=$(ALLOY_LITE_PYTHON_STAGE) \
-	--build-arg NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT=$(call alloy_build_value,NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT)
+	--build-arg NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT=$(call alloy_build_value,NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT) \
+	--build-arg ALLOY_BRANDING=$(call alloy_build_value,ALLOY_BRANDING)
 
 build: preflight
 	docker build \
