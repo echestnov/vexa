@@ -7,6 +7,8 @@ def test_health_503_when_model_unloaded(client):
     r = client.get("/health")
     assert r.status_code == 503
     body = r.json()
+    # ALLOY: the disabled path preserves the pre-existing load-balancer response shape.
+    assert "service" not in body
     assert body["status"] == "unhealthy"
     assert "device" in body and "model" in body
 

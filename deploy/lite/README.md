@@ -190,9 +190,20 @@ bundled server overrides `TRANSCRIPTION_SERVICE_URL` for you.
 
 ### Opt-in ALLOY pilot profile
 
-All seven `.env` pilot-profile switches preserve upstream behavior by default. The approved local
+All eight `.env` pilot-profile switches preserve upstream behavior by default. The approved local
 pilot overrides them explicitly; the values are configuration instructions, not proof about the
 currently running image.
+
+The product identity switch reaches both build-time and runtime surfaces:
+
+| Variable | Default | Approved pilot value | Rollback |
+|---|---:|---:|---|
+| `ALLOY_BRANDING` | `0` | `1` | Set `0`, rebuild the Lite image, and restart Lite to restore Vexa |
+
+Only exact `ALLOY_BRANDING=1` selects the `Alloy.Meeting` display name. It covers Terminal,
+the default meeting participant name, Lite operator messages, MCP/transcription service identity,
+and artifacts built from this checkout. Technical `VEXA_*`, `@vexa/*`, `vexa.*`, API, image,
+container, network, volume, module, and filename identifiers remain unchanged for compatibility.
 
 Runtime flags are inherited by Lite and newly spawned bot processes:
 
@@ -222,14 +233,15 @@ Build flags are compiled into the image and require a rebuild after either chang
 | `ALLOY_LITE_BUNDLED_PYTHON` | `0` | `1` | Set `0` and rebuild to restore the original `uv venv --python 3.12` managed-interpreter path |
 
 `ALLOY_LITE_BUNDLED_PYTHON=1` exactly copies Python 3.12 from the pinned
-`python:3.12-slim-bullseye` build stage before running the same five service-venv commands. This
+`python:3.12-slim-bookworm` build stage before running the same five service-venv commands. This
 avoids `uv`'s managed-Python download for the Lite build only. Unset, empty, `0`, or another value
 does not select or build that fallback stage.
 
-Put the explicit seven-line pilot profile in the repo-root `.env` (or the file selected with
+Put the explicit eight-line pilot profile in the repo-root `.env` (or the file selected with
 `ENV_FILE=...`) before building and starting Lite:
 
 ```env
+ALLOY_BRANDING=1
 ALLOY_STT_MAX_CONCURRENCY=1
 ALLOY_STT_CHANNEL_BACKPRESSURE=1
 ALLOY_STT_LANGUAGE_MODE=auto
@@ -239,10 +251,10 @@ ALLOY_SKIP_HF_CACHE_WARM=1
 ALLOY_LITE_BUNDLED_PYTHON=1
 ```
 
-`make -C deploy/lite build` and `push` read only the three named build flags from that file; a
+`make -C deploy/lite build` and `push` read only the four named build flags from that file; a
 non-empty make command-line or ambient value takes precedence, and an empty file value cannot
 erase it. Those targets do not source the file or import any other key. Rebuild the image after
-changing a build flag. `make -C deploy/lite up` resolves the four runtime flags with the same
+changing a build flag. `make -C deploy/lite up` resolves the five runtime flags with the same
 precedence; rerun it after changing them so the recreated Lite container and newly spawned bot
 processes inherit the profile.
 
@@ -279,8 +291,8 @@ timer, or request.
 
 Focused source and contract checks prove the provenance mechanism but not a particular live
 runtime. `make lite-status` is the runtime check for the current source → image → container chain.
-A clean Dockerfile build, disposable-Redis lanes, and real Google Meet multilingual and
-queue-recovery acceptance remain separate evidence gates.
+Every delivery must separately evidence a clean Dockerfile build, disposable-Redis lanes when
+claimed, and the relevant real Google Meet multilingual/queue-recovery behavior.
 
 ## Lite vs. Compose
 

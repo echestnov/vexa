@@ -14,6 +14,7 @@
  *  answers immediately on connect — sync-now runs and reports what it found. */
 import { useEffect, useState, type CSSProperties } from "react";
 import { defaultBotName } from "./defaultBotName";
+import { productName } from "../app/productBrand";
 import { useService } from "../platform";
 import { LayoutServiceId } from "../workbench/layout";
 import { Icon } from "../ui-kit";
@@ -60,6 +61,7 @@ function useCalendarConnected(): [boolean | null, () => void] {
 
 /** The frame-5 connect modal: numbered secret-address walkthrough + paste + instant verdict. */
 function ConnectCalendarModal({ onClose, onConnected }: { onClose: () => void; onConnected: () => void }) {
+  const brand = productName();
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -99,7 +101,7 @@ function ConnectCalendarModal({ onClose, onConnected }: { onClose: () => void; o
           <button aria-label="close" onClick={onClose} style={{ background: "none", border: "none", color: "var(--t3)", fontSize: 16, cursor: "pointer", padding: 2 }}>×</button>
         </div>
         <div style={{ fontSize: 12, color: "var(--t3)", lineHeight: 1.5 }}>
-          Vexa reads your calendar through its <b style={{ color: "var(--t2)" }}>secret iCal address</b> — a
+          {brand} reads your calendar through its <b style={{ color: "var(--t2)" }}>secret iCal address</b> — a
           private URL only you can see. No Google sign-in needed. Outlook and Apple Calendar ICS feeds work
           through the same box.
         </div>

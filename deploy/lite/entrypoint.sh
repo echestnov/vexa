@@ -11,8 +11,15 @@
 # =============================================================================
 set -e
 
+# ALLOY: this shell runtime owns operator-visible naming; anything except exact `1` stays upstream.
+export ALLOY_BRANDING="${ALLOY_BRANDING:-0}"
+ALLOY_DISPLAY_NAME="Vexa"
+if [ "$ALLOY_BRANDING" = "1" ]; then
+    ALLOY_DISPLAY_NAME="Alloy.Meeting"
+fi
+
 echo "=============================================="
-echo "  Vexa Lite (v0.12) — starting container"
+echo "  ${ALLOY_DISPLAY_NAME} Lite (v0.12) — starting container"
 echo "=============================================="
 
 # ─── Redis (internal by default; an external REDIS_URL is honored) ────────────────────────────────
@@ -134,5 +141,5 @@ case "$*" in
     *supervisord*) /usr/local/bin/provision-key.sh & ;;
 esac
 
-echo "Starting services via supervisord..."
+echo "Starting ${ALLOY_DISPLAY_NAME} services via supervisord..."
 exec "$@"

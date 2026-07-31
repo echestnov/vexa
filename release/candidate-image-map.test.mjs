@@ -19,6 +19,22 @@ import {
 
 const digest = (n) => `sha256:${n.repeat(64)}`;
 
+function isolatedGitEnv(env = process.env) {
+  const clean = { ...env };
+  for (const key of [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_QUARANTINE_PATH",
+  ]) {
+    delete clean[key];
+  }
+  return clean;
+}
+
 function validMap() {
   return {
     schema_version: 1,
@@ -124,7 +140,11 @@ test("every root-context image tracks the ignore file that shapes its inputs", (
 test("a root .dockerignore-only change invalidates every affected candidate", (t) => {
   const repo = mkdtempSync(join(tmpdir(), "candidate-map-drift-"));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
-  const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+  const git = (...args) => execFileSync("git", args, {
+    cwd: repo,
+    encoding: "utf8",
+    env: isolatedGitEnv(),
+  }).trim();
 
   git("init", "--quiet");
   git("config", "user.name", "Candidate Map Test");
@@ -147,6 +167,22 @@ test("a root .dockerignore-only change invalidates every affected candidate", (t
     "vexaai/v012-meeting-api: .dockerignore",
     "vexaai/vexa-bot: .dockerignore",
   ]);
+});
+
+test("fixture git ignores repository routing inherited from hooks", () => {
+  const env = isolatedGitEnv({
+    PATH: "kept",
+    GIT_DIR: "outer/.git",
+    GIT_WORK_TREE: "outer",
+    GIT_INDEX_FILE: "outer/index",
+    GIT_COMMON_DIR: "outer/.git",
+    GIT_OBJECT_DIRECTORY: "outer/.git/objects",
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: "outer/alternates",
+    GIT_QUARANTINE_PATH: "outer/quarantine",
+  });
+
+  assert.equal(env.PATH, "kept");
+  assert.equal(Object.keys(env).some((key) => key.startsWith("GIT_")), false);
 });
 
 test("the replacement build plan is bounded to Bot and Lite", () => {

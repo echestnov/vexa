@@ -47,6 +47,19 @@ rebuild; see `src/app/mode.ts`):
 Pass it as a Docker build arg (`--build-arg NEXT_PUBLIC_TERMINAL_MODE=meetings`) or via the
 commented example on the `terminal` service in `deploy/compose/docker-compose.yml`.
 
+## Opt-in product identity
+
+`NEXT_PUBLIC_ALLOY_BRANDING=1` (exactly) compiles the human-facing `Alloy.Meeting` identity into
+the Terminal. Unset, empty, `0`, or any other value preserves `Vexa`. This changes visible
+shell/auth/meeting copy and metadata only; technical Vexa API, package, route, environment-variable,
+image, and storage contracts remain unchanged.
+
+Lite operators set `ALLOY_BRANDING=1` in the selected `.env`; the Lite Docker build derives
+`NEXT_PUBLIC_ALLOY_BRANDING` and passes the same switch to runtime services. The default bot
+participant name follows the selected product identity. A non-empty
+`NEXT_PUBLIC_DEFAULT_BOT_NAME` remains an explicit deployment override and wins over that default.
+Rollback requires `ALLOY_BRANDING=0`, an image rebuild, and a Lite restart.
+
 ## React engineering standard
 
 New and touched React code follows the

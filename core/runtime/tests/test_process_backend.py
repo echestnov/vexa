@@ -147,10 +147,25 @@ def test_unwritable_log_dir_falls_back_to_devnull(monkeypatch, tmp_path, caplog)
 # bot orphans every child it spawned onto the shared Lite host. These fixtures are #486's verbatim,
 # with pid capture so any survivor is arithmetic (RED on base a6ef9e23, GREEN after the fix).
 
+def test_unobserved_self_exit_is_reaped_without_an_api_poll(monkeypatch, tmp_path):
+    """A process workload may finish through its own control channel without another runtime API
+    request. Its parent must still waitpid it; otherwise the Lite runtime retains a zombie until a
+    later GET /workloads happens to poll the handle."""
+    monkeypatch.setenv("PROCESS_LOG_DIR", str(tmp_path))
+    backend = ProcessBackend()
+    h = backend.start("w-unobserved", _py("raise SystemExit(0)"), {})
+    pid = h._impl.pid
+
+    _wait_dead([pid])
+
+    assert not _alive(pid), f"unobserved workload remained as zombie pid {pid}"
+    assert h._impl.returncode == 0
+
+
 def test_self_exit_reaps_whole_group(monkeypatch, tmp_path, caplog):
     """A1 (V1) — a workload that exits on its own leaves NO children. The leader forks two long
-    sleeps and exits 1; once exit_code() first observes the exit (plus cleanup), both captured child
-    pids are dead. On base (leader-only signal) both sleeps survive — RED."""
+    sleeps and exits 1; the background exit watcher sweeps the group before an API poll, while the
+    later exit_code() observation still reports the failure once."""
     monkeypatch.setenv("PROCESS_LOG_DIR", str(tmp_path))
     f1, f2 = tmp_path / "c1.pid", tmp_path / "c2.pid"
     backend = ProcessBackend()
@@ -163,10 +178,9 @@ def test_self_exit_reaps_whole_group(monkeypatch, tmp_path, caplog):
     while not (f1.exists() and f2.exists()):
         time.sleep(0.01)
     child_pids = _read_pids(f1, f2)
-    assert all(_alive(p) for p in child_pids)    # precondition: children outlived the leader
 
     with caplog.at_level(logging.ERROR, logger="runtime_kernel.process"):
-        assert backend.exit_code(h) == 1         # first observation triggers the group sweep
+        assert backend.exit_code(h) == 1
     backend.cleanup(h)
 
     _wait_dead(child_pids)

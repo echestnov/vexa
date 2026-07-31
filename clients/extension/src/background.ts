@@ -12,6 +12,7 @@
  */
 
 import { detectMeeting, isMixedHost, MeetingRef } from './meeting';
+import { PRODUCT_NAME } from './branding';
 import { resolveEndpoints } from './endpoints';
 import { encodeAudioFrame, encodeEvent, encodeRecordingChunk } from '@vexa/capture-codec';
 import { type CaptureStatus, isActive, onFrameObserved, noSignalCheck } from './capture-liveness';
@@ -367,6 +368,8 @@ setInterval(() => {
   const r = noSignalCheck({
     status: state.status, paused: state.paused, frames: framesSeen,
     lastFrameAt, startedAt, now: Date.now(), noSignalMs: NO_SIGNAL_MS, mixed: isMixed(state.platform),
+    // ALLOY: inject the one build-selected identity into pure liveness copy.
+    productName: PRODUCT_NAME,
   });
   if (r && r.status !== state.status) { state.status = r.status; state.error = r.error; broadcastStatus(); shipTelemetry('no-signal'); }
 }, 2000);
@@ -496,7 +499,8 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (isMixed(state.platform)) {
     chrome.tabCapture.getMediaStreamId({ targetTabId: tabId }, (id) => {
       if (chrome.runtime.lastError || !id) {
-        state.error = 'remote audio lost on reload — click the Vexa toolbar icon on this tab to resume';
+        // ALLOY: user-facing recovery copy follows the build-selected product identity.
+        state.error = `remote audio lost on reload — click the ${PRODUCT_NAME} toolbar icon on this tab to resume`;
         broadcastStatus(); shipTelemetry('tab-reloaded-remint-failed'); return;
       }
       tabStreamId = id;

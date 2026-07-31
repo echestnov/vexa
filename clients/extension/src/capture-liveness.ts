@@ -36,6 +36,7 @@ export function onFrameObserved(status: CaptureStatus): CaptureStatus {
 export function noSignalCheck(a: {
   status: CaptureStatus; paused: boolean; frames: number;
   lastFrameAt: number; startedAt: number; now: number; noSignalMs: number; mixed: boolean;
+  productName: string;
 }): { status: CaptureStatus; error: string } | null {
   if (a.paused) return null;                                   // suspended on purpose — silence is expected
   if (a.status !== 'starting' && a.status !== 'capturing') return null;
@@ -43,7 +44,8 @@ export function noSignalCheck(a: {
   if (since <= a.noSignalMs) return null;                      // still within grace / recently fed
   const error = a.frames === 0
     ? (a.mixed
-        ? 'no audio — capturing 0 streams. Click the Vexa toolbar icon ON this tab to mint capture (it is lost on reload).'
+        // ALLOY: caller injection keeps this pure state module independent from build globals.
+        ? `no audio — capturing 0 streams. Click the ${a.productName} toolbar icon ON this tab to mint capture (it is lost on reload).`
         : 'no audio — capturing 0 streams. Check the tab is in the meeting and someone is speaking.')
     : 'audio stalled — the capture feed stopped flowing';
   return { status: 'no-signal', error };

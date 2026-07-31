@@ -67,6 +67,9 @@ WORKDIR /app/terminal
 COPY clients/terminal/package.json clients/terminal/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY clients/terminal/ ./
+# ALLOY: expose the downstream product identity to browser-safe Terminal code only on exact opt-in.
+ARG ALLOY_BRANDING="0"
+ENV NEXT_PUBLIC_ALLOY_BRANDING=$ALLOY_BRANDING
 # ALLOY: hide the placeholder room count only in explicitly opted-in builds.
 ARG NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT="0"
 ENV NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT=$NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT
@@ -166,6 +169,8 @@ RUN cd /tmp/admin && uv venv --python 3.12 /opt/venvs/admin \
 
 # ALLOY: the full image continues from the already-proven admin-api venv stage.
 FROM lite-admin-venv AS final
+# ALLOY: keep runtime server rendering and the prebuilt browser bundle on the same product identity.
+ARG ALLOY_BRANDING="0"
 
 # runtime
 COPY core/runtime/pyproject.toml core/runtime/uv.lock /tmp/runtime/
@@ -259,6 +264,7 @@ RUN chmod +x /usr/local/bin/vexa-bot-launch /usr/local/bin/vexa-agent-worker \
 
 # ── Env defaults (every var supervisord interpolates must be SET; entrypoint derives the rest) ────
 ENV LOG_LEVEL=info \
+    ALLOY_BRANDING=$ALLOY_BRANDING NEXT_PUBLIC_ALLOY_BRANDING=$ALLOY_BRANDING \
     RUNTIME_BACKEND=process \
     BOT_COMMAND=/usr/local/bin/vexa-bot-launch \
     AGENT_WORKER_COMMAND=/usr/local/bin/vexa-agent-worker \

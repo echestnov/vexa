@@ -22,6 +22,7 @@ import os
 import signal
 import subprocess
 import tempfile
+import threading
 from typing import Optional
 
 from .backend import WorkloadHandle
@@ -131,7 +132,19 @@ class ProcessBackend:
             if out_fh is not None:
                 out_fh.close()  # the child holds its own fd; ours would only leak
         self._capture[workload_id] = {"log_path": log_path, "reported": False, "reaped": False}
-        return WorkloadHandle(id=workload_id, impl=proc)
+        handle = WorkloadHandle(id=workload_id, impl=proc)
+        threading.Thread(
+            target=self._watch_exit,
+            args=(handle,),
+            name=f"workload-reaper-{workload_id}",
+            daemon=True,
+        ).start()
+        return handle
+
+    def _watch_exit(self, h: WorkloadHandle) -> None:
+        """Reap a process workload even when it exits without a later runtime API poll."""
+        h._impl.wait()  # type: ignore[attr-defined]
+        self._reap_group_once(h)
 
     def exit_code(self, h: WorkloadHandle) -> Optional[int]:
         code = h._impl.poll()  # type: ignore[attr-defined]

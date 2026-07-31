@@ -35,6 +35,28 @@ path for every customization.
 
 ## Configuration registry
 
+### `ALLOY_BRANDING`
+
+- **Purpose:** present the local downstream product as `Alloy.Meeting` on human-facing surfaces
+  without renaming or forking Vexa's technical contracts.
+- **Default:** `0` or unset.
+- **Approved local value:** `1`.
+- **Enabled behavior (exact `1`):** Terminal shell/auth/meeting copy and metadata use
+  `Alloy.Meeting`; the default meeting participant name becomes `Alloy.Meeting`; Lite operator
+  messages, MCP prompt/service identity, transcription service identity, and the emitted Chrome
+  extension manifest/HTML/runtime copy use the same product name.
+- **Disabled/rollback behavior:** unset, empty, `0`, or any other value preserves the
+  upstream-compatible `Vexa` identity. Set `0`, rebuild the Lite image and extension artifact,
+  and restart Lite.
+- **Build/runtime boundary:** Lite passes `ALLOY_BRANDING` to both the Terminal image build and the
+  running container. The browser-safe Terminal value is compiled as
+  `NEXT_PUBLIC_ALLOY_BRANDING`; do not set that derived variable independently in the local
+  profile. The extension also resolves `ALLOY_BRANDING` at build time.
+- **Compatibility boundary:** technical identifiers remain unchanged, including `VEXA_*`
+  environment variables, `@vexa/*` package names, `vexa.*` MCP prompt keys, API paths, Python
+  modules, filenames, image/container/network/volume names, and external Vexa service references.
+  They are compatibility contracts, not user-visible product labels.
+
 ### `ALLOY_STT_MAX_CONCURRENCY`
 
 - **Purpose:** apply backpressure before an OpenAI-compatible STT dependency so the independent
@@ -205,6 +227,7 @@ These are the approved values for the next local pilot start and build. They are
 overrides, not evidence that the currently running image contains the final source:
 
 ```env
+ALLOY_BRANDING=1
 ALLOY_STT_MAX_CONCURRENCY=1
 ALLOY_STT_CHANNEL_BACKPRESSURE=1
 ALLOY_STT_LANGUAGE_MODE=auto
@@ -217,6 +240,7 @@ ALLOY_LITE_BUNDLED_PYTHON=1
 Restore the upstream-compatible runtime path and restart Lite so new bot processes inherit:
 
 ```env
+ALLOY_BRANDING=0
 ALLOY_STT_MAX_CONCURRENCY=0
 ALLOY_STT_CHANNEL_BACKPRESSURE=0
 ALLOY_STT_LANGUAGE_MODE=configured
@@ -231,21 +255,18 @@ ALLOY_SKIP_HF_CACHE_WARM=0
 ALLOY_LITE_BUNDLED_PYTHON=0
 ```
 
-## Evidence status
+## Validation boundary
 
 Focused source, contract, configuration, architecture, and component checks cover the implemented
 opt-in boundaries, pause-bounded auto-language ranges and merged offsets, real slot lifecycle
 accounting, active-turn preservation, strict owner-only lookup, sealed server aggregation,
 visibility-aware Terminal polling, and the Lite bundled-Python build-selection contract.
 
-A one-variable backend diagnostic reproduced the full-window Russian-only failure, then returned
-English → Russian → English after only the request boundary was split at the same PCM's natural
-pauses. This confirms the mechanism; it is not the clean-image product or Google Meet acceptance.
-
-Still pending, and therefore not claimed here:
+Each delivery still needs fresh evidence at the altitude of its claim; historical focused checks
+do not substitute for:
 
 - the explicit integration lanes against a disposable Redis database;
-- a clean Dockerfile build from the integrated source and proof that the running image matches it;
+- a clean Dockerfile build from the delivered source and proof that the running image matches it;
 - a real Google Meet journey through audio, Whisper, Redis, API, and Terminal;
 - real Russian, English, and code-switch transcription;
 - queue, lag, RTF, and recovery observations under real load.

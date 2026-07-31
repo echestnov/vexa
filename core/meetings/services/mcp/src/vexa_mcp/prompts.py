@@ -12,7 +12,10 @@ from typing import Dict, Optional
 
 import mcp.types as mcp_types
 
-PROMPTS: Dict[str, mcp_types.Prompt] = {
+from .brand import UPSTREAM_PRODUCT_NAME, product_name
+
+# ALLOY: keep the untouched upstream catalog as the template and stable default object.
+_UPSTREAM_PROMPTS: Dict[str, mcp_types.Prompt] = {
     "vexa.meeting_prep": mcp_types.Prompt(
         name="vexa.meeting_prep",
         title="Vexa: Meeting Prep",
@@ -69,8 +72,31 @@ PROMPTS: Dict[str, mcp_types.Prompt] = {
 }
 
 
-def get_prompt_result(name: str, arguments: Optional[Dict[str, str]] = None) -> mcp_types.GetPromptResult:
+# ALLOY: transform only human-facing prompt titles; stable ``vexa.*`` keys remain API contracts.
+def prompt_catalog(branding_raw: str | None = None) -> Dict[str, mcp_types.Prompt]:
+    brand = product_name(branding_raw)
+    if brand == UPSTREAM_PRODUCT_NAME:
+        return _UPSTREAM_PROMPTS
+    return {
+        name: prompt.model_copy(
+            update={"title": prompt.title.replace("Vexa:", f"{brand}:", 1)}
+        )
+        for name, prompt in _UPSTREAM_PROMPTS.items()
+    }
+
+
+PROMPTS = prompt_catalog()
+
+
+# ALLOY: prompt text resolves the same exact opt-in at the owning service boundary.
+def get_prompt_result(
+    name: str,
+    arguments: Optional[Dict[str, str]] = None,
+    *,
+    branding_raw: str | None = None,
+) -> mcp_types.GetPromptResult:
     args = arguments or {}
+    brand = product_name(branding_raw)
 
     def t(text: str) -> mcp_types.TextContent:
         return mcp_types.TextContent(type="text", text=text)
@@ -82,12 +108,12 @@ def get_prompt_result(name: str, arguments: Optional[Dict[str, str]] = None) -> 
         notes = (args.get("notes") or "").strip()
 
         return mcp_types.GetPromptResult(
-            description="Meeting prep flow using Vexa MCP tools.",
+            description=f"Meeting prep flow using {brand} MCP tools.",
             messages=[
                 mcp_types.PromptMessage(
                     role="user",
                     content=t(
-                        "You are helping me prepare a meeting using Vexa.\n\n"
+                        f"You are helping me prepare a meeting using {brand}.\n\n"
                         "Goals:\n"
                         "1. Identify meeting platform + native meeting id (+ passcode if needed).\n"
                         "2. Request the meeting bot (idempotent).\n\n"
@@ -111,12 +137,12 @@ def get_prompt_result(name: str, arguments: Optional[Dict[str, str]] = None) -> 
         meeting_platform = (args.get("meeting_platform") or "").strip()
         meeting_id = (args.get("meeting_id") or "").strip()
         return mcp_types.GetPromptResult(
-            description="During-meeting helper prompt using Vexa MCP tools.",
+            description=f"During-meeting helper prompt using {brand} MCP tools.",
             messages=[
                 mcp_types.PromptMessage(
                     role="user",
                     content=t(
-                        "You are my during-meeting assistant using Vexa.\n\n"
+                        f"You are my during-meeting assistant using {brand}.\n\n"
                         f"Meeting: platform={meeting_platform}, id={meeting_id}\n\n"
                         "Steps:\n"
                         "- Call `get_bot_status` to confirm the bot is active / requested.\n"
@@ -133,12 +159,12 @@ def get_prompt_result(name: str, arguments: Optional[Dict[str, str]] = None) -> 
         meeting_platform = (args.get("meeting_platform") or "").strip()
         meeting_id = (args.get("meeting_id") or "").strip()
         return mcp_types.GetPromptResult(
-            description="Post-meeting helper prompt using Vexa MCP tools.",
+            description=f"Post-meeting helper prompt using {brand} MCP tools.",
             messages=[
                 mcp_types.PromptMessage(
                     role="user",
                     content=t(
-                        "You are my post-meeting assistant using Vexa.\n\n"
+                        f"You are my post-meeting assistant using {brand}.\n\n"
                         f"Meeting: platform={meeting_platform}, id={meeting_id}\n\n"
                         "Steps:\n"
                         "- Call `get_meeting_transcript` to fetch the meeting status, notes, and segments.\n"
@@ -161,7 +187,7 @@ def get_prompt_result(name: str, arguments: Optional[Dict[str, str]] = None) -> 
                 mcp_types.PromptMessage(
                     role="user",
                     content=t(
-                        "Help me troubleshoot a Microsoft Teams meeting link for Vexa.\n\n"
+                        f"Help me troubleshoot a Microsoft Teams meeting link for {brand}.\n\n"
                         f"User link: {meeting_url or '(none provided)'}\n\n"
                         "Checklist:\n"
                         "- If link is `teams.live.com/meet/<id>?p=<passcode>`:\n"

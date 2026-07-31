@@ -7,6 +7,9 @@
  *
  *  Read via a function (not a module constant) so tests that set the env after load observe it.
  */
+import { productName } from "../app/productBrand";
+
 export function defaultBotName(): string {
-  return process.env.NEXT_PUBLIC_DEFAULT_BOT_NAME?.trim() || "Vexa";
+  const explicit = process.env.NEXT_PUBLIC_DEFAULT_BOT_NAME?.trim();
+  return explicit || productName();
 }

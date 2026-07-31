@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
 import uvicorn
 from faster_whisper import WhisperModel
+from transcription.brand import is_alloy_branding_enabled, transcription_service_name
 # faster-whisper uses CTranslate2 internally (no PyTorch needed)
 
 # Logging
@@ -150,8 +151,11 @@ async def verify_api_token(
 
 _VEXA_ENV = os.getenv("VEXA_ENV", "development")
 _PUBLIC_DOCS = _VEXA_ENV != "production"
+# ALLOY: resolve one service identity at process import, after container env is available.
+_ALLOY_BRANDING_ENABLED = is_alloy_branding_enabled()
+_SERVICE_NAME = transcription_service_name()
 app = FastAPI(
-    title="Vexa Transcription Service",
+    title=_SERVICE_NAME,
     description="OpenAI Whisper API compatible transcription service",
     version="1.0.0",
     docs_url="/docs" if _PUBLIC_DOCS else None,
@@ -256,6 +260,9 @@ async def health_check():
         "device": DEVICE,
         "gpu_available": DEVICE == "cuda",
     }
+    # ALLOY: add product identity only in the opted-in response; upstream health shape stays exact.
+    if _ALLOY_BRANDING_ENABLED:
+        health_status["service"] = _SERVICE_NAME
     
     if DEVICE == "cuda":
         # CTranslate2 (via faster-whisper) handles GPU automatically
@@ -559,7 +566,7 @@ async def transcribe_audio(
 async def root():
     """Root endpoint with service info"""
     return {
-        "service": "Vexa Transcription Service",
+        "service": _SERVICE_NAME,
         "worker_id": WORKER_ID,
         "model": MODEL_SIZE,
         "device": DEVICE,
