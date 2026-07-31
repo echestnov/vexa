@@ -36,16 +36,24 @@ The WebSocket lives in `src/background.ts`; `encodeAudioFrame` /
 ```bash
 node build.mjs          # one-shot build → dist/
 node build.mjs --watch  # rebuild on change (extension hot-reloads via build-stamp.txt)
+ALLOY_BRANDING=1 npm run build  # emit the Alloy.Meeting artifact
 ```
 
 esbuild bundles the two v0.12 bricks in via the `alias` map in `build.mjs`
 (pointed at each brick's `src/index.ts`). No bundling of zoom/teams/recording.
+
+Only exact `ALLOY_BRANDING=1` changes the emitted manifest, static HTML, and user-facing runtime
+copy to `Alloy.Meeting`. The checked-in `manifest.json` and HTML remain the upstream Vexa
+templates. Unset, empty, `0`, or any other value emits Vexa; rebuild with `ALLOY_BRANDING=0` to
+roll back. Technical identifiers such as `@vexa/*`, `vexa-pcm-worklet.js`, asset filenames,
+message fields, and diagnostic prefixes do not change.
 
 ## Load it in Chrome
 
 1. `node build.mjs` to produce `dist/`.
 2. Chrome → `chrome://extensions` → enable **Developer mode** → **Load unpacked**
    → pick the `dist/` folder.
-3. Start the Vexa desktop so something is listening on `ws://localhost:9099/ingest`.
-4. Open the side panel (click the Vexa toolbar icon), set your **API key** in
+3. Start the compatible desktop host so something is listening on `ws://localhost:9099/ingest`.
+4. Open the side panel (click the Vexa toolbar icon in a default build, or Alloy.Meeting in an
+   opted-in build), set your **API key** in
    settings, join a Google Meet, and press **Start** (or leave auto-start on).

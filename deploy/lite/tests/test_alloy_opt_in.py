@@ -15,6 +15,10 @@ LAUNCHER = ROOT / "deploy" / "lite" / "bin" / "vexa-bot-launch"
 ENTRYPOINT = ROOT / "deploy" / "lite" / "entrypoint.sh"
 DOCKERFILE = ROOT / "deploy" / "lite" / "Dockerfile.lite"
 MAKEFILE = ROOT / "deploy" / "lite" / "Makefile"
+CUSTOMIZATIONS = ROOT / "docs" / "ALLOY-CUSTOMIZATIONS.md"
+LITE_README = ROOT / "deploy" / "lite" / "README.md"
+TERMINAL_README = ROOT / "clients" / "terminal" / "README.md"
+EXTENSION_README = ROOT / "clients" / "extension" / "README.md"
 RUNTIME_DEFAULTS = {
     "ALLOY_STT_MAX_CONCURRENCY": "0",
     "ALLOY_STT_CHANNEL_BACKPRESSURE": "0",
@@ -35,6 +39,16 @@ BUILD_DEFAULTS = {
     "NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT": "0",
     "ALLOY_BRANDING": "0",
 }
+APPROVED_PROFILE = (
+    "ALLOY_BRANDING=1",
+    "ALLOY_STT_MAX_CONCURRENCY=1",
+    "ALLOY_STT_CHANNEL_BACKPRESSURE=1",
+    "ALLOY_STT_LANGUAGE_MODE=auto",
+    "ALLOY_STT_TELEMETRY=1",
+    "NEXT_PUBLIC_ALLOY_HIDE_EMPTY_ROOM_COUNT=1",
+    "ALLOY_SKIP_HF_CACHE_WARM=1",
+    "ALLOY_LITE_BUNDLED_PYTHON=1",
+)
 POSIX_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 
@@ -217,6 +231,28 @@ def _entrypoint_brand_name(env: dict[str, str] | None = None) -> str:
 
 
 class AlloyLiteOptInTest(unittest.TestCase):
+    def test_branding_contract_and_complete_local_profile_are_documented(self) -> None:
+        registry = CUSTOMIZATIONS.read_text(encoding="utf-8")
+        lite = LITE_README.read_text(encoding="utf-8")
+        terminal = TERMINAL_README.read_text(encoding="utf-8")
+        extension = EXTENSION_README.read_text(encoding="utf-8")
+
+        branding = registry.split("### `ALLOY_BRANDING`", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("**Default:** `0` or unset.", branding)
+        self.assertIn("**Approved local value:** `1`.", branding)
+        self.assertIn("exact `1`", branding)
+        self.assertIn("**Disabled/rollback behavior:**", branding)
+        self.assertIn("technical identifiers", branding)
+        for setting in APPROVED_PROFILE:
+            with self.subTest(setting=setting):
+                self.assertIn(setting, registry)
+                self.assertIn(setting, lite)
+
+        self.assertIn("NEXT_PUBLIC_ALLOY_BRANDING", terminal)
+        self.assertIn("ALLOY_BRANDING=1", extension)
+        self.assertIn("ALLOY_STT_HEALTHCHECK=1", lite)
+        self.assertIn("not an `.env`", lite)
+
     def test_bot_builder_creates_hf_cache_before_warm_switch_and_final_copy(self) -> None:
         source = DOCKERFILE.read_text(encoding="utf-8")
         bot_builder_start = source.index(" AS bot-builder")
