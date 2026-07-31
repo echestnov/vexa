@@ -15,6 +15,24 @@ path for every customization.
   SOLID proportionately to reduce duplication and coupling and to keep rollback and testing clear.
 - Add every new Alloy switch to the registry below in the same change that introduces it.
 
+## Personal-fork CI boundary
+
+<!-- ALLOY: downstream repository automation policy; this is not a Vexa runtime switch. -->
+
+- **Scope:** `echestnov/vexa` does not carry `latest-drift`, `merge-card`, or
+  `merge-card-comment`. The fork neither controls `vexaai/vexa-lite:latest` nor has a distinct
+  non-author human who can honestly provide the upstream value-signoff.
+- **Repository invariant:** `scripts/fork-workflow-policy.test.mjs` fails if an upstream merge
+  restores any of those three workflow entrypoints. Other workflows remain unchanged.
+- **GitHub state:** their historical registrations are disabled after the deletions reach
+  personal `main`; historical run records remain visible.
+- **Credential boundary:** the local GitHub CLI credential keeps ordinary repository access but
+  does not retain `workflow` scope. Adding or updating `.github/workflows/**` therefore requires
+  deliberate interactive user reauthorization.
+- **Rollback:** the user may run
+  `gh auth refresh --hostname github.com --scopes workflow`, restore only the reviewed workflow
+  entrypoint, update the invariant in the same change, and explicitly enable that registration.
+
 ## Configuration registry
 
 ### `ALLOY_STT_MAX_CONCURRENCY`
